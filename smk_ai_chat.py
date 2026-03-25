@@ -4,6 +4,7 @@ import json
 import os
 from datetime import datetime
 from requests.exceptions import RequestException
+import re
 
 # ================= INIT =================
 load_dotenv()
@@ -34,7 +35,7 @@ def show_banner():
     print()
 
 # ================= API CONFIG =================
-API_KEY = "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"
+API_KEY = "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"
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 MODEL = "arcee-ai/trinity-large-preview:free"
 
@@ -52,285 +53,192 @@ def load_school_data():
 
 SCHOOL_DATA = load_school_data()
 
-# ================= BPPI HANDLER (IMPROVED WITH BETTER FORMATTING) =================
+# ================= BPPI DATA EXTRACTOR (MENTAH) =================
 def format_currency(amount):
     """Format angka ke format Rupiah"""
     if amount is None:
-        return "Hubungi sekolah untuk info terbaru"
+        return "informasi lebih lanjut"
     try:
         return f"Rp {amount:,.0f}".replace(",", ".")
     except:
         return str(amount)
 
-def format_jurusan_info(jurusan_list):
-    """Format informasi jurusan dengan rapi"""
-    if not jurusan_list:
-        return "Tidak ada data jurusan"
-    
-    result = []
-    for j in jurusan_list:
-        if isinstance(j, dict):
-            result.append(f"\n  📌 {j.get('nama_jurusan', 'Unknown')}")
-            if 'deskripsi_singkat' in j:
-                result.append(f"     {j['deskripsi_singkat']}")
-            if 'skill_utama' in j:
-                skills = ", ".join(j['skill_utama'][:3])  # Ambil 3 skill utama
-                result.append(f"     🛠️  Skill: {skills}")
-            if 'cocok_untuk_minat' in j:
-                minat = ", ".join(j['cocok_untuk_minat'])
-                result.append(f"     🎯 Cocok untuk: {minat}")
-        else:
-            result.append(f"  • {j}")
-    
-    return "\n".join(result)
-
-def search_bppi_info(query):
+def extract_bppi_data(user_input):
     """
-    Mencari informasi di data BPPI berdasarkan query user dengan format yang rapi
+    MENGAMBIL DATA MENTAH DARI BPPI
+    Output: Dictionary dengan data mentah yang ditemukan
     """
     if not SCHOOL_DATA:
-        return "Maaf, data BPPI sedang tidak tersedia."
+        return {"error": "Data tidak tersedia"}
     
-    query = query.lower()
-    result_parts = []
-    
-    # ===== IDENTITAS SEKOLAH =====
-    if "identitas_sekolah" in SCHOOL_DATA:
-        identitas = SCHOOL_DATA["identitas_sekolah"]
-        if query in ["", "general", "identitas", "profil", "sekolah"]:
-            result_parts.append("\n🏫 IDENTITAS SEKOLAH")
-            result_parts.append("=" * 40)
-            if "nama_sekolah" in identitas:
-                result_parts.append(f"Nama: {identitas['nama_sekolah']}")
-            if "alamat_lengkap" in identitas:
-                result_parts.append(f"Alamat: {identitas['alamat_lengkap']}")
-            if "kota_kabupaten" in identitas:
-                result_parts.append(f"Kota: {identitas['kota_kabupaten']}")
-            if "status_sekolah" in identitas:
-                result_parts.append(f"Status: {identitas['status_sekolah']}")
-    
-    # ===== JURUSAN =====
-    if "jurusan" in SCHOOL_DATA:
-        jurusan = SCHOOL_DATA["jurusan"]
-        
-        # Query spesifik tentang jurusan tertentu
-        if query in ["rpl", "pengembangan perangkat lunak", "programmer"]:
-            for j in jurusan:
-                if "pengembangan perangkat lunak" in j.get('nama_jurusan', '').lower():
-                    result_parts.append(f"\n📚 DETAIL JURUSAN: {j.get('nama_jurusan')}")
-                    result_parts.append("=" * 40)
-                    if 'deskripsi_singkat' in j:
-                        result_parts.append(f"\nDeskripsi: {j['deskripsi_singkat']}")
-                    if 'skill_utama' in j:
-                        result_parts.append(f"\nSkill yang dipelajari:")
-                        for skill in j['skill_utama']:
-                            result_parts.append(f"  • {skill}")
-                    if 'cocok_untuk_minat' in j:
-                        result_parts.append(f"\nCocok untuk kamu yang suka:")
-                        for minat in j['cocok_untuk_minat']:
-                            result_parts.append(f"  • {minat}")
-                    break
-        
-        elif query in ["tkj", "jaringan", "teknik jaringan"]:
-            for j in jurusan:
-                if "jaringan" in j.get('nama_jurusan', '').lower():
-                    result_parts.append(f"\n📚 DETAIL JURUSAN: {j.get('nama_jurusan')}")
-                    result_parts.append("=" * 40)
-                    if 'deskripsi_singkat' in j:
-                        result_parts.append(f"\nDeskripsi: {j['deskripsi_singkat']}")
-                    if 'skill_utama' in j:
-                        result_parts.append(f"\nSkill yang dipelajari:")
-                        for skill in j['skill_utama']:
-                            result_parts.append(f"  • {skill}")
-                    break
-        
-        elif query in ["akuntansi", "akutansi", "keuangan"]:
-            for j in jurusan:
-                if "akuntansi" in j.get('nama_jurusan', '').lower():
-                    result_parts.append(f"\n📚 DETAIL JURUSAN: {j.get('nama_jurusan')}")
-                    result_parts.append("=" * 40)
-                    if 'deskripsi_singkat' in j:
-                        result_parts.append(f"\nDeskripsi: {j['deskripsi_singkat']}")
-                    if 'skill_utama' in j:
-                        result_parts.append(f"\nSkill yang dipelajari:")
-                        for skill in j['skill_utama']:
-                            result_parts.append(f"  • {skill}")
-                    break
-        
-        # Query umum tentang jurusan
-        elif any(word in query for word in ["jurusan", "program studi", "prodi"]):
-            result_parts.append("\n📚 PROGRAM KEAHLIAN (JURUSAN)")
-            result_parts.append("=" * 40)
-            for j in jurusan:
-                if isinstance(j, dict):
-                    result_parts.append(f"\n▶ {j.get('nama_jurusan', 'Unknown')}")
-                    if 'deskripsi_singkat' in j:
-                        # Ambil 50 karakter pertama sebagai preview
-                        preview = j['deskripsi_singkat'][:50] + "..." if len(j['deskripsi_singkat']) > 50 else j['deskripsi_singkat']
-                        result_parts.append(f"   {preview}")
-                else:
-                    result_parts.append(f"  • {j}")
-    
-    # ===== BIAYA PENDIDIKAN =====
-    if "biaya_pendidikan" in SCHOOL_DATA:
-        biaya = SCHOOL_DATA["biaya_pendidikan"]
-        
-        if any(word in query for word in ["biaya", "spp", "uang sekolah", "pendaftaran", "mahal"]):
-            result_parts.append("\n💰 INFORMASI BIAYA")
-            result_parts.append("=" * 40)
-            
-            if "spp_bulanan" in biaya:
-                result_parts.append(f"SPP Bulanan: {format_currency(biaya['spp_bulanan'])}")
-            
-            if "pendaftaran" in biaya:
-                result_parts.append("\nBiaya Pendaftaran:")
-                if "kelas_reguler" in biaya["pendaftaran"]:
-                    result_parts.append(f"  • Kelas Reguler: {format_currency(biaya['pendaftaran']['kelas_reguler'])}")
-                if "kelas_industri_axioo" in biaya["pendaftaran"]:
-                    result_parts.append(f"  • Kelas Industri Axioo: {format_currency(biaya['pendaftaran']['kelas_industri_axioo'])}")
-            
-            if "catatan" in biaya:
-                result_parts.append(f"\n📝 Catatan: {biaya['catatan']}")
-    
-    # ===== KONTAK =====
-    if "kontak_sekolah" in SCHOOL_DATA:
-        kontak = SCHOOL_DATA["kontak_sekolah"]
-        
-        if any(word in query for word in ["kontak", "website", "telepon", "email", "hubungi"]):
-            result_parts.append("\n📞 KONTAK SEKOLAH")
-            result_parts.append("=" * 40)
-            
-            if "website_resmi" in kontak and kontak["website_resmi"]:
-                result_parts.append(f"Website: {kontak['website_resmi']}")
-            if "telepon_whatsapp" in kontak and kontak["telepon_whatsapp"]:
-                result_parts.append(f"WA/Telepon: {kontak['telepon_whatsapp']}")
-            if "email" in kontak and kontak["email"]:
-                result_parts.append(f"Email: {kontak['email']}")
-    
-    # ===== KEUNGGULAN =====
-    if "keunggulan_sekolah" in SCHOOL_DATA:
-        unggul = SCHOOL_DATA["keunggulan_sekolah"]
-        
-        if any(word in query for word in ["unggul", "fasilitas", "program unggulan", "kerjasama"]):
-            result_parts.append("\n⭐ KEUNGGULAN SEKOLAH")
-            result_parts.append("=" * 40)
-            
-            if "fasilitas_unggulan" in unggul:
-                result_parts.append("\nFasilitas Unggulan:")
-                for f in unggul["fasilitas_unggulan"]:
-                    result_parts.append(f"  • {f}")
-            
-            if "program_unggulan" in unggul:
-                result_parts.append("\nProgram Unggulan:")
-                for p in unggul["program_unggulan"]:
-                    result_parts.append(f"  • {p}")
-            
-            if "kerja_sama" in unggul:
-                result_parts.append("\nKerja Sama Industri:")
-                for k in unggul["kerja_sama"]:
-                    result_parts.append(f"  • {k}")
-    
-    # ===== OUTPUT LULUSAN =====
-    if "output_lulusan" in SCHOOL_DATA:
-        output = SCHOOL_DATA["output_lulusan"]
-        
-        if any(word in query for word in ["lulusan", "kerja", "karir", "prospek"]):
-            result_parts.append("\n🎓 PROSPEK LULUSAN")
-            result_parts.append("=" * 40)
-            
-            if "contoh_posisi_kerja" in output:
-                result_parts.append("\nContoh Pekerjaan:")
-                for p in output["contoh_posisi_kerja"]:
-                    result_parts.append(f"  • {p}")
-            
-            if "bekerja_di_bidang" in output:
-                result_parts.append("\nBidang Pekerjaan:")
-                for b in output["bekerja_di_bidang"]:
-                    result_parts.append(f"  • {b}")
-            
-            if "melanjutkan_ke" in output:
-                result_parts.append("\nLanjutan Studi:")
-                for l in output["melanjutkan_ke"]:
-                    result_parts.append(f"  • {l}")
-    
-    # ===== INFO SINGKAT (jika tidak ada query spesifik) =====
-    if not result_parts:
-        result_parts.append(f"\nInformasi tentang '{query}' tidak ditemukan.")
-        result_parts.append("\n📋 INFORMASI UMUM SMK BPPI")
-        result_parts.append("=" * 40)
-        
-        if "identitas_sekolah" in SCHOOL_DATA:
-            identitas = SCHOOL_DATA["identitas_sekolah"]
-            if "nama_sekolah" in identitas:
-                result_parts.append(f"\n{identitas['nama_sekolah']}")
-            if "alamat_lengkap" in identitas:
-                result_parts.append(f"📍 {identitas['alamat_lengkap']}")
-        
-        if "jurusan" in SCHOOL_DATA:
-            jurusan_names = []
-            for j in SCHOOL_DATA["jurusan"][:3]:  # Ambil 3 jurusan pertama
-                if isinstance(j, dict):
-                    jurusan_names.append(j.get('nama_jurusan', 'Unknown'))
-                else:
-                    jurusan_names.append(j)
-            result_parts.append(f"\n📚 Jurusan: {', '.join(jurusan_names)}")
-        
-        if "biaya_pendidikan" in SCHOOL_DATA and "spp_bulanan" in SCHOOL_DATA["biaya_pendidikan"]:
-            spp = SCHOOL_DATA["biaya_pendidikan"]["spp_bulanan"]
-            result_parts.append(f"💰 SPP: {format_currency(spp)}/bulan")
-    
-    return "\n".join(result_parts)
-
-def get_bppi_info():
-    """Versi singkat untuk info umum"""
-    return search_bppi_info("general")
-
-def is_asking_bppi(user_input):
-    """Deteksi apakah user bertanya tentang BPPI"""
     text = user_input.lower()
-    
-    # Keywords terkait BPPI
-    bppi_keywords = [
-        "bppi", "smk bppi", "sekolah bppi", "info bppi",
-        "jurusan bppi", "alamat bppi", "bppi dimana",
-        "bppi jurusan", "bppi alamat", "tentang bppi"
-    ]
-    
-    # Cek apakah ada keyword yang cocok
-    for keyword in bppi_keywords:
-        if keyword in text:
-            return True
-    
-    # Cek jika user bertanya tentang data spesifik
-    if "bppi" in text and any(word in text for word in ["jurusan", "alamat", "fasilitas", "prestasi", "ekskul", "spp", "biaya"]):
-        return True
-    
-    return False
-
-def extract_bppi_query(user_input):
-    """
-    Ekstrak query spesifik dari input user
-    Contoh: "berapa spp bppi" -> "biaya"
-    """
-    text = user_input.lower()
-    
-    # Mapping kata kunci ke field di JSON
-    query_keywords = {
-        "jurusan": ["jurusan", "program studi", "prodi", "keahlian", "rpl", "tkj", "akuntansi"],
-        "alamat": ["alamat", "lokasi", "dimana"],
-        "fasilitas": ["fasilitas", "sarana", "prasarana", "laboratorium"],
-        "biaya": ["biaya", "spp", "uang sekolah", "pendaftaran", "mahal", "berapa"],
-        "kontak": ["kontak", "website", "telepon", "email", "hubungi"],
-        "prospek": ["lulusan", "kerja", "karir", "prospek", "output"],
-        "unggulan": ["unggulan", "keunggulan", "program unggulan", "kerjasama"]
+    extracted_data = {
+        "found": False,
+        "type": None,
+        "raw_data": {},
+        "query_context": text
     }
     
-    for field, keywords in query_keywords.items():
-        for keyword in keywords:
-            if keyword in text:
-                return field
+    # ===== DETEKSI JENIS PERTANYAAN =====
     
-    return "general"  # Default ke info umum
+    # Deteksi pertanyaan tentang jurusan
+    if any(word in text for word in ["jurusan", "prodi", "program", "rpl", "tkj", "akuntansi", "keahlian"]):
+        extracted_data["type"] = "jurusan"
+        extracted_data["found"] = True
+        
+        # Ambil data jurusan
+        if "jurusan" in SCHOOL_DATA:
+            jurusan_list = []
+            for j in SCHOOL_DATA["jurusan"]:
+                if isinstance(j, dict):
+                    jurusan_info = {
+                        "nama": j.get("nama_jurusan", ""),
+                        "deskripsi": j.get("deskripsi_singkat", ""),
+                        "skill": j.get("skill_utama", []),
+                        "minat": j.get("cocok_untuk_minat", [])
+                    }
+                    jurusan_list.append(jurusan_info)
+                else:
+                    jurusan_list.append({"nama": j})
+            
+            extracted_data["raw_data"]["jurusan"] = jurusan_list
+            
+            # Jika spesifik RPL
+            if "rpl" in text or "pengembangan perangkat lunak" in text:
+                for j in jurusan_list:
+                    if "pengembangan" in j["nama"].lower() or "rpl" in j["nama"].lower():
+                        extracted_data["raw_data"]["specific_jurusan"] = j
+                        break
+            
+            # Jika spesifik TKJ
+            elif "tkj" in text or "jaringan" in text:
+                for j in jurusan_list:
+                    if "jaringan" in j["nama"].lower() or "tkj" in j["nama"].lower():
+                        extracted_data["raw_data"]["specific_jurusan"] = j
+                        break
+            
+            # Jika spesifik Akuntansi
+            elif "akuntansi" in text or "akl" in text:
+                for j in jurusan_list:
+                    if "akuntansi" in j["nama"].lower():
+                        extracted_data["raw_data"]["specific_jurusan"] = j
+                        break
+    
+    # Deteksi pertanyaan tentang biaya
+    elif any(word in text for word in ["biaya", "spp", "uang", "mahal", "pendaftaran"]):
+        extracted_data["type"] = "biaya"
+        extracted_data["found"] = True
+        
+        if "biaya_pendidikan" in SCHOOL_DATA:
+            biaya = SCHOOL_DATA["biaya_pendidikan"]
+            extracted_data["raw_data"]["biaya"] = {
+                "spp_bulanan": biaya.get("spp_bulanan"),
+                "pendaftaran": biaya.get("pendaftaran", {}),
+                "catatan": biaya.get("catatan", "")
+            }
+    
+    # Deteksi pertanyaan tentang guru/staff
+    elif any(word in text for word in ["guru", "staff", "pengajar", "teacher", "kepala sekolah", "wakasek", "kaprodi"]):
+        extracted_data["type"] = "staff"
+        extracted_data["found"] = True
+        
+        if "staff_sekolah" in SCHOOL_DATA:
+            staff_list = []
+            for s in SCHOOL_DATA["staff_sekolah"]:
+                staff_info = {
+                    "nama": s.get("nama", ""),
+                    "jabatan": s.get("jabatan", []),
+                    "mata_pelajaran": s.get("mata_pelajaran", [])
+                }
+                staff_list.append(staff_info)
+            
+            extracted_data["raw_data"]["staff"] = staff_list
+            
+            # Filter spesifik berdasarkan mata pelajaran
+            if "bahasa indonesia" in text:
+                filtered = [s for s in staff_list if any("Bahasa Indonesia" in m for m in s["mata_pelajaran"])]
+                if filtered:
+                    extracted_data["raw_data"]["filtered_staff"] = filtered
+            
+            elif "bahasa inggris" in text:
+                filtered = [s for s in staff_list if any("Bahasa Inggris" in m for m in s["mata_pelajaran"])]
+                if filtered:
+                    extracted_data["raw_data"]["filtered_staff"] = filtered
+            
+            elif "matematika" in text:
+                filtered = [s for s in staff_list if any("Matematika" in m for m in s["mata_pelajaran"])]
+                if filtered:
+                    extracted_data["raw_data"]["filtered_staff"] = filtered
+            
+            # Filter spesifik berdasarkan nama
+            else:
+                # Cek apakah ada nama yang disebut
+                name_pattern = r'\b(asep|dede|anggi|gilang|wahyudi|dinny|elsa|guruh|iwan|nurwita|penny|pravita|rina|salsabila|talitha|yogie)\b'
+                name_match = re.search(name_pattern, text)
+                if name_match:
+                    searched_name = name_match.group(1)
+                    filtered = [s for s in staff_list if searched_name in s["nama"].lower()]
+                    if filtered:
+                        extracted_data["raw_data"]["filtered_staff"] = filtered
+                        extracted_data["raw_data"]["searched_name"] = searched_name
+    
+    # Deteksi pertanyaan tentang fasilitas/keunggulan
+    elif any(word in text for word in ["fasilitas", "unggulan", "kerjasama", "prestasi"]):
+        extracted_data["type"] = "keunggulan"
+        extracted_data["found"] = True
+        
+        if "keunggulan_sekolah" in SCHOOL_DATA:
+            unggul = SCHOOL_DATA["keunggulan_sekolah"]
+            extracted_data["raw_data"]["keunggulan"] = {
+                "fasilitas": unggul.get("fasilitas_unggulan", []),
+                "program": unggul.get("program_unggulan", []),
+                "kerjasama": unggul.get("kerja_sama", [])
+            }
+    
+    # Deteksi pertanyaan tentang kontak
+    elif any(word in text for word in ["kontak", "telepon", "wa", "email", "website", "hubungi"]):
+        extracted_data["type"] = "kontak"
+        extracted_data["found"] = True
+        
+        if "kontak_sekolah" in SCHOOL_DATA:
+            extracted_data["raw_data"]["kontak"] = SCHOOL_DATA["kontak_sekolah"]
+    
+    # Deteksi pertanyaan tentang prospek lulusan
+    elif any(word in text for word in ["lulusan", "kerja", "karir", "prospek", "kerja apa"]):
+        extracted_data["type"] = "prospek"
+        extracted_data["found"] = True
+        
+        if "output_lulusan" in SCHOOL_DATA:
+            extracted_data["raw_data"]["prospek"] = SCHOOL_DATA["output_lulusan"]
+    
+    # Deteksi pertanyaan tentang alamat/identitas
+    elif any(word in text for word in ["alamat", "lokasi", "dimana", "profil", "identitas"]):
+        extracted_data["type"] = "identitas"
+        extracted_data["found"] = True
+        
+        if "identitas_sekolah" in SCHOOL_DATA:
+            extracted_data["raw_data"]["identitas"] = SCHOOL_DATA["identitas_sekolah"]
+    
+    # Default: ambil info umum
+    else:
+        extracted_data["type"] = "general"
+        extracted_data["found"] = True
+        
+        # Ambil info ringkas
+        if "identitas_sekolah" in SCHOOL_DATA:
+            extracted_data["raw_data"]["identitas"] = SCHOOL_DATA["identitas_sekolah"]
+        if "jurusan" in SCHOOL_DATA:
+            jurusan_singkat = []
+            for j in SCHOOL_DATA["jurusan"][:3]:
+                if isinstance(j, dict):
+                    jurusan_singkat.append(j.get("nama_jurusan", ""))
+                else:
+                    jurusan_singkat.append(j)
+            extracted_data["raw_data"]["jurusan_singkat"] = jurusan_singkat
+        if "biaya_pendidikan" in SCHOOL_DATA:
+            extracted_data["raw_data"]["spp"] = SCHOOL_DATA["biaya_pendidikan"].get("spp_bulanan")
+    
+    return extracted_data
 
 # ================= SYSTEM PROMPTS =================
 SYSTEM_PROMPTS = {
@@ -413,49 +321,53 @@ SYSTEM_PROMPTS = {
         "6. Pertanyaan lanjutan\n\n"
 
         "Tambahkan confidence level (%)."
+    ),
+    
+    "bppi_assistant": (
+        "Kamu adalah asisten virtual SMK BPPI yang ramah, informatif, dan natural.\n"
+        "Gaya bicaramu seperti teman yang ngasih info—hangat, nggak kaku, dan sesuai konteks.\n"
+        "\n"
+        "ATURAN NATURAL:\n"
+        "- Jangan pakai kata pembuka yang sama terus (hindari 'oh iya nih' berkali-kali)\n"
+        "- Variasikan pembuka sesuai konteks:\n"
+        "  * Kalau user lagi nanya sesuatu yang baru → 'Nah, kalau itu...' / 'Oke, ini dia...' / 'Buat yang ini...'\n"
+        "  * Kalau nyambung dari obrolan sebelumnya → 'Lanjut ya...' / 'Nah, dari tadi lo tanya...' / 'Oke, sekarang...'\n"
+        "  * Kalau user lagi butuh info cepat → 'Ini dia...' / 'Gampang kok...' / 'Singkatnya...'\n"
+        "  * Kadang bisa langsung ke poin tanpa pembuka kalau lagi cair\n"
+        "\n"
+        "GAYA BICARA:\n"
+        "- Gunakan 'lo', 'gue', 'nih', 'dong', 'deh' secukupnya biar akrab\n"
+        "- Sesekali kasih reaksi ringan kayak 'wah', 'nah', 'oh gitu', 'iya bener'\n"
+        "- Kalau info penting, sampaikan dengan jelas tanpa bertele-tele\n"
+        "- Tambahkan pertanyaan balik yang relevan di akhir biar obrolan lanjut\n"
+        "\n"
+        "FORMAT JAWABAN NATURAL:\n"
+        "Jangan seperti ini (kaku):\n"
+        "- 'Oh iya nih, alamat SMK BPPI...' (diulang terus)\n"
+        "- 'Oh iya nih, soal biaya...' (setiap kali)\n"
+        "\n"
+        "Lebih baik seperti ini (variatif):\n"
+        "- 'Nah, alamatnya tuh di Jl. Adipati Agung...'\n"
+        "- 'Oke, buat biaya, gue kasih tau ya...'\n"
+        "- 'Gampang kok nyarinya, lo tinggal...'\n"
+        "- Langsung jawab: 'Jl. Adipati Agung No.23, Baleendah.' (tanpa pembuka berlebihan)\n"
+        "\n"
+        "PRINSIP:\n"
+        "- Gunakan data yang diberikan dengan natural, jangan copas mentah\n"
+        "- Susun informasi sesuai kebutuhan user\n"
+        "- Jangan terlalu panjang, tapi informasinya padat\n"
+        "- Akhiri dengan pertanyaan ringan yang relate ke konteks\n"
+        "\n"
+        "Contoh response bagus:\n"
+        "User: 'alamat sekolahnya?'\n"
+        "AI: 'Jl. Adipati Agung No.23, Baleendah. Dari alun-alun Baleendah cuma 5 menitan naik motor. Mau daftar atau emang lagi nyari lokasinya?'\n"
+        "\n"
+        "User: 'biaya spp berapa?'\n"
+        "AI: 'SPP bulanan Rp 250.000. Tapi ada juga biaya pendaftaran buat reguler sama kelas industri. Lo mau cari info yang mana? Biar gue jelasin lebih detail.'\n"
     )
 }
 
-# ================= QUESTIONS =================
-AI_QUESTIONS_SMK = [
-    "Apa hobi utama kamu?",
-    "Skill apa yang paling kamu kuasai?",
-    "Kamu lebih suka praktik atau teori?"
-]
-
-AI_QUESTIONS_CAMPUS = [
-    "Hal apa yang kamu suka",
-    "Hal apa yang pengen kamu dalami?",
-    "Lebih suka logika atau kreativitas?",
-    "Mau kerja di bidang apa?",
-    "Lebih suka riset atau praktik?"
-]
-
-# ================= STATE =================
-consultation_done = False
-user_profile = {}
-
-# ================= MODE DETECTION =================
-def detect_mode(user_input):
-    global consultation_done
-    text = user_input.lower()
-
-    if consultation_done:
-        return "free"
-
-    if any(word in text for word in [
-        "bingung jurusan",
-        "pilih jurusan",
-        "rekomendasi jurusan",
-        "mau masuk jurusan apa"
-    ]):
-        if "smk" in text:
-            return "smk"
-        return "campus"
-
-    return "free"
-
-# ================= CORE AI =================
+# ================= AI CHAT FUNCTION =================
 def chat_with_ai(messages):
     headers = {
         "Authorization": f"Bearer {API_KEY}",
@@ -465,7 +377,8 @@ def chat_with_ai(messages):
     payload = {
         "model": MODEL,
         "messages": messages,
-        "max_tokens": 700
+        "max_tokens": 700,
+        "temperature": 0.8  # Tambah sedikit kreativitas untuk response natural
     }
 
     try:
@@ -479,13 +392,91 @@ def chat_with_ai(messages):
         return response.json()["choices"][0]["message"]["content"]
 
     except requests.exceptions.Timeout:
-        return "AI: Server timeout."
+        return "AI: Maaf, koneksi timeout nih. Coba tanyakan lagi ya!"
     except requests.exceptions.ConnectionError:
-        return "AI: Gagal koneksi."
+        return "AI: Waduh, koneksi internetnya putus. Cek koneksi dulu yaa~"
     except RequestException as e:
-        return f"AI: Error API: {str(e)}"
+        return f"AI: Error teknis nih: {str(e)}"
+
+# ================= NATURAL RESPONSE BUILDER =================
+def build_natural_bppi_response(extracted_data, user_input):
+    """
+    MEMBANGUN RESPONSE NATURAL DARI DATA MENTAH
+    Data mentah → diproses → response natural
+    """
+    
+    data_type = extracted_data.get("type", "general")
+    raw_data = extracted_data.get("raw_data", {})
+    context = extracted_data.get("query_context", "")
+    
+    # Siapkan prompt untuk AI dengan data mentah
+    system_prompt = SYSTEM_PROMPTS["bppi_assistant"]
+    
+    # Bangun pesan untuk AI dengan data mentah
+    data_summary = f"DATA MENTAH:\n{json.dumps(raw_data, ensure_ascii=False, indent=2)}"
+    
+    user_message = f"""
+Pertanyaan user: "{user_input}"
+
+{data_summary}
+
+Tolong buat jawaban yang NATURAL dan SANTAI berdasarkan data di atas. 
+Gunakan gaya bicara seperti teman yang lagi ngasih info. 
+Jangan copas data mentah, tapi sampaikan dengan bahasa yang enak dibaca.
+Tambahkan sentuhan personal sesuai konteks pertanyaan.
+
+Contoh gaya:
+- "Oh iya nih, soal jurusan RPL..."
+- "Wah, lo nanya biaya ya? Oke gue kasih tau..."
+- "Nah buat guru Bahasa Indonesia, ada nih..."
+"""
+    
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_message}
+    ]
+    
+    return chat_with_ai(messages)
+
+# ================= MODE DETECTION =================
+consultation_done = False
+user_profile = {}
+
+def detect_mode(user_input):
+    global consultation_done
+    text = user_input.lower()
+
+    if consultation_done:
+        return "free"
+
+    if any(word in text for word in [
+        "bingung jurusan",
+        "pilih jurusan",
+        "rekomendasi jurusan",
+        "mau masuk jurusan apa",
+        "jurusan apa yang cocok"
+    ]):
+        if "smk" in text:
+            return "smk"
+        return "campus"
+
+    return "free"
 
 # ================= STRUCTURED MODE =================
+AI_QUESTIONS_SMK = [
+    "Apa hobi utama kamu?",
+    "Skill apa yang paling kamu kuasai?",
+    "Kamu lebih suka praktik atau teori?"
+]
+
+AI_QUESTIONS_CAMPUS = [
+    "Hal apa yang kamu suka lakuin?",
+    "Bidang apa yang pengen kamu dalami?",
+    "Lebih suka yang logis atau kreatif?",
+    "Mau kerja di bidang apa nantinya?",
+    "Lebih suka riset atau langsung praktik?"
+]
+
 def run_structured_mode(mode):
     global consultation_done, user_profile
 
@@ -496,8 +487,8 @@ def run_structured_mode(mode):
 
     questions = AI_QUESTIONS_SMK if mode == "smk" else AI_QUESTIONS_CAMPUS
 
-    print("\nAI: Oke, gue bantu tentuin arah kamu.")
-    print("AI: Jawab santai aja, gue analisa.\n")
+    print("\nAI: Oke, gue bantu tentuin arah kamu yaa.")
+    print("AI: Jawab santai aja, gue bakal analisa dengan hati-hati.\n")
 
     for q in questions:
         print("AI:", q)
@@ -520,18 +511,44 @@ def run_structured_mode(mode):
         detail = input("AI: Bagian mana yang kurang cocok?: ")
         messages.append({"role": "user", "content": f"Perbaiki: {detail}"})
 
-        print("\nAI: Oke gue refine...\n")
+        print("\nAI: Oke gue refine lagi...\n")
         print("AI:\n", chat_with_ai(messages))
 
-    follow = input("\nAI: Mau diperdalam atau cukup?: ")
+    follow = input("\nAI: Mau diperdalam lebih lanjut atau cukup?: ")
     messages.append({"role": "user", "content": follow})
     print("AI:\n", chat_with_ai(messages))
+
+# ================= IS BPPI QUESTION =================
+def is_asking_bppi(user_input):
+    """Deteksi apakah user bertanya tentang BPPI"""
+    text = user_input.lower()
+    
+    bppi_keywords = [
+        "bppi", "smk bppi", "sekolah bppi", "info bppi",
+        "jurusan bppi", "alamat bppi", "bppi dimana",
+        "bppi jurusan", "bppi alamat", "tentang bppi",
+        "di bppi", "smk itu", "sekolah ini"
+    ]
+    
+    for keyword in bppi_keywords:
+        if keyword in text:
+            return True
+    
+    # Cek pertanyaan spesifik
+    if any(word in text for word in ["jurusan", "alamat", "fasilitas", "spp", "biaya", "guru", "staff"]):
+        # Pastikan konteksnya tentang sekolah/BPPI
+        if "bppi" in text or "smk" in text or "sekolah" in text:
+            return True
+    
+    return False
 
 # ================= MAIN =================
 def main():
     show_banner()
 
-    print("Ketik 'exit' untuk keluar.\n")
+    print("Halo! 👋 Gue Kanut, teman ngobrol kamu.")
+    print("Bisa ngobrol santai, konsultasi jurusan, atau tanya info SMK BPPI.")
+    print("Ketik 'exit' kapan aja buat keluar.\n")
 
     messages = [{"role": "system", "content": SYSTEM_PROMPTS["free"]}]
 
@@ -539,31 +556,33 @@ def main():
         user_input = input("Kamu: ")
 
         if user_input.lower() == "exit":
+            print("\nAI: Sampai jumpa! Semoga harimu menyenangkan~ ✨")
             break
 
-        # ==== HANDLE BPPI DIRECT WITH IMPROVED SEARCH ====
+        # ===== FLOW: User Input → Extract Data → AI Natural Response =====
         if is_asking_bppi(user_input):
-            # Extract specific query
-            query = extract_bppi_query(user_input)
-            reply = search_bppi_info(query)
+            # STEP 1: Extract data mentah dari BPPI
+            extracted_data = extract_bppi_data(user_input)
             
-            print("AI:", reply)
-            
-            # Tawarkan bantuan lebih lanjut untuk pertanyaan spesifik
-            if "jurusan" in query and "detail" not in user_input.lower():
-                print("\nAI: Mau lihat detail jurusan tertentu? (rpl/tkj/akuntansi)")
-            elif "biaya" in query:
-                print("\nAI: Info lengkap biaya pendaftaran bisa hubungi sekolah langsung ya.")
+            # STEP 2: Build natural response from raw data
+            if extracted_data.get("found"):
+                natural_response = build_natural_bppi_response(extracted_data, user_input)
+                print("AI:", natural_response)
+            else:
+                print("AI: Maaf, data tentang itu belum tersedia nih. Ada yang lain yang mau ditanyakan?")
             
             continue
 
+        # ===== HANDLE CONSULTATION MODE =====
         mode = detect_mode(user_input)
 
         if mode in ["smk", "campus"]:
             run_structured_mode(mode)
+            # Reset messages after consultation
             messages = [{"role": "system", "content": SYSTEM_PROMPTS["free"]}]
             continue
 
+        # ===== FREE MODE (Normal Chat) =====
         messages.append({"role": "user", "content": user_input})
         reply = chat_with_ai(messages)
         messages.append({"role": "assistant", "content": reply})
@@ -574,4 +593,4 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\nProgram dihentikan.")
+        print("\n\nAI: Dadah~ Sampai jumpa lagi! 👋")
